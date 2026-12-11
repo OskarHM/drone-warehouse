@@ -214,6 +214,38 @@ env.close()
 ```
 
 
+# DQN training
+
+Install the optional training dependencies in the same virtual environment:
+
+```sh
+python -m pip install -e '.[training]'
+```
+
+Start a run (the output directory must not already exist):
+
+```sh
+python train.py train --output-dir runs/one-drone-dqn
+```
+
+View training progress in TensorBoard:
+
+```sh
+tensorboard --logdir runs/one-drone-dqn/tensorboard
+```
+
+Open the address printed by TensorBoard in a browser. To replay the saved policy:
+
+```sh
+python train.py evaluate runs/one-drone-dqn --episodes 1 --render
+```
+
+Use `--model best` to replay the best checkpoint and `--trace` to print every
+action. To capture actual training episodes, add `--record-every 5` when
+training. List them with `python train.py replay RUN_DIR` or play selected ones
+with `python train.py replay RUN_DIR --episodes 1 5 --render`.
+See [EXPERIMENTS_DQN.md](EXPERIMENTS_DQN.md) for experiment settings and results.
+
 # Human Play
 
 We also provide a simple script that allows you to play the environment as a human. This is useful for debugging and understanding the environment dynamics. To play the environment, run the following command:
@@ -224,6 +256,10 @@ where `<env_name>` is the name of the environment you want to play. For example,
 ```sh
 python human_play.py --env rware-tiny-2ag-v2
 ```
+
+To play a training run's environment, pass `--run-config runs/RUN_NAME/config.json`.
+With compass actions, the four arrow keys move directly. Add `--seed` to repeat
+the same starting scenario when resetting.
 
 Within the script, you can control a single agent at the time using the following keys:
 - Up Arrow keys: move current agent forward
