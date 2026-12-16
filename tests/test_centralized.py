@@ -2,13 +2,46 @@ import numpy as np
 import pytest
 
 from rware.utils.wrappers import CentralizedWarehouse
-from rware.warehouse import Action, RewardType, Warehouse
+from rware.warehouse import Action, CompassAction, RewardType, Warehouse
 
 
 def make_env(reward_type=RewardType.INDIVIDUAL, **kwargs):
     env = Warehouse(3, 1, 1, 2, 0, 1, 1, 5, 20, reward_type,
                     layout="....\n.XX.\n.gg.", **kwargs)
     return CentralizedWarehouse(env)
+
+
+@pytest.mark.parametrize("positions, actions, allowed", [
+    ([(0, 0, 0), (2, 0, 0)], (CompassAction.EAST, CompassAction.WEST), False),
+    ([(0, 0, 0), (1, 0, 0)], (CompassAction.EAST, CompassAction.NOOP), False),
+    ([(0, 0, 0), (1, 0, 0)], (CompassAction.EAST, CompassAction.WEST), False),
+    ([(0, 0, 0), (1, 0, 0)], (CompassAction.EAST, CompassAction.EAST), True),
+    ([(0, 0, 0), (2, 0, 1)], (CompassAction.EAST, CompassAction.WEST), True),
+    ([(1, 0, 0), (1, 0, 1)], (CompassAction.ASCEND, CompassAction.DESCEND), False),
+    ([(1, 0, 0), (0, 0, 1)], (CompassAction.ASCEND, CompassAction.EAST), False),
+], ids=["same destination", "stationary drone", "horizontal swap", "follow",
+        "separate altitudes", "vertical swap", "horizontal and vertical conflict"])
+def test_joint_action_mask_matches_movement_conflicts(positions, actions, allowed):
+    warehouse = Warehouse(3, 1, 1, 2, 0, 1, 1, 5, 20, RewardType.INDIVIDUAL,
+                          layout="....\n.XX.\n.gg.", action_mode="compass")
+    with CentralizedWarehouse(warehouse, include_action_mask=True, joint_action_masking=True) as env:
+        env.reset(seed=4)
+        for agent, position in zip(warehouse.agents, positions):
+            agent.x, agent.y, agent.z = position
+        warehouse._recalc_grid()
+
+        choices = tuple(action.value for action in actions)
+        per_agent = warehouse.get_action_masks()
+        assert all(per_agent[index, action] for index, action in enumerate(choices))
+        joint_action = env.agent_to_joint_action(choices)
+        mask = env.action_masks()
+        assert mask[0]  # both drones can wait
+        assert bool(mask[joint_action]) == allowed
+
+        observation, _, _, _, info = env.step(joint_action)
+        assert (not any(info["blocked_moves"])) == allowed
+        np.testing.assert_array_equal(info["agent_action_mask"], warehouse.get_action_masks())
+        np.testing.assert_array_equal(observation[-env.action_space.n:], info["action_mask"])
 
 
 def test_observation_contains_full_state_and_tracks_altitude():
@@ -139,6 +172,31 @@ def test_delivery_and_step_limit_can_happen_together():
     _, _, terminated, truncated, _ = env.step(Action.FORWARD.value * 7)
     assert terminated and truncated
     env.close()
+
+
+def test_request_features_follow_box_selection_and_pickup():
+    base = Warehouse(3, 1, 1, 1, 0, 1, 1, None, 500, RewardType.INDIVIDUAL,
+                     layout="X.X\n...\n.g.", action_mode="compass", target_deliveries=1)
+    env = CentralizedWarehouse(base, include_action_mask=True, include_request_features=True)
+    try:
+        left, _ = env.reset(seed=10042, options={"requested_box_id": 1})
+        right, _ = env.reset(seed=10042, options={"requested_box_id": 2})
+        assert env.observation_space.contains(left)
+        assert env.observation_space.contains(right)
+        # Swapping the request changes only the two flags and the x offset.
+        assert np.flatnonzero(left != right).tolist() == [26, 30, len(left) - 11]
+        assert left[-11:-8] == pytest.approx((-1.0, -0.5, 0.0))
+        assert right[-11:-8] == pytest.approx((0.0, -0.5, 0.0))
+
+        env.step(CompassAction.NORTH.value)
+        loaded, _, _, _, _ = env.step(CompassAction.TOGGLE_LOAD.value)
+        assert loaded[-11:-8] == pytest.approx((0.0, 0.0, 1.0))
+        for action in (CompassAction.SOUTH, CompassAction.WEST, CompassAction.SOUTH):
+            delivered, _, terminated, _, _ = env.step(action.value)
+        assert terminated
+        assert delivered[-11:-8] == pytest.approx((-0.5, -1.0, 0.0))
+    finally:
+        env.close()
 
 
 @pytest.mark.parametrize("target", [0, -1, 1.5, True])
