@@ -2,7 +2,7 @@
  <img width="350px" src="docs/img/rware.png" align="center" alt="Multi-Robot Warehouse (RWARE)" />
  <p align="center">A multi-agent reinforcement learning environment</p>
 </p>
-
+Please refer to Experiments_DQN.md for detailed experiment log.
 ## Quick testing
 
 From this repository, install the project with `python -m pip install -e .`, then run:
