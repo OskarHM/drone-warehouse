@@ -255,3 +255,6 @@ required_changes_to_env.md
 !/runs/*/
 /runs/*/*
 !/runs/*/config.json
+# Keep the best models of the final comparison (tuned DQN, K = 3, three seeds).
+!/runs/one-drone-barrier-k3-tuned-s4[234]/best_model.zip
+!/runs/two-drone-barrier-k3-tuned-s4[234]/best_model.zip
